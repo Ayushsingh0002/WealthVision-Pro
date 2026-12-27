@@ -80,7 +80,7 @@ def validate_api_request():
     if request.method in ("POST", "PUT", "DELETE"):
         if request.headers.get("Sec-Fetch-Site") == "cross-site":
             return _err("Cross-site requests are not allowed.", 403)
-        if request.is_json and not isinstance(request.get_json(silent=True), dict):
+        if request.is_json and (request.content_length or not (request.method == "DELETE" or request.path.endswith("/demo"))) and not isinstance(request.get_json(silent=True), dict):
             return _err("JSON object required.")
         if request.method in ("POST", "PUT") and not request.is_json and not request.path.endswith(("/import", "/demo")):
             return _err("JSON object required.", 415)

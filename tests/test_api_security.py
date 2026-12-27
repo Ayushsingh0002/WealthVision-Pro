@@ -38,3 +38,12 @@ def test_cookie_demo_persistence_and_limit(clients, monkeypatch):
     with a.session_transaction() as sess:
         assert isinstance(sess["demo_data"], str)
         assert "Demo 0" not in sess["demo_data"]
+
+def test_bodyless_demo_and_delete_json_header(clients, monkeypatch):
+    monkeypatch.setenv("DEMO_ENCRYPTED_STORE", "1")
+    a, _ = clients
+    result = a.post('/api/portfolios', json={'name':'Demo'})
+    pid = result.json['id']
+    assert a.post(f'/api/portfolios/{pid}/demo', headers={'Content-Type':'application/json'}).status_code == 200
+    assert len(a.get(f'/api/portfolios/{pid}/holdings').json) == 5
+    assert a.delete(f'/api/portfolios/{pid}', headers={'Content-Type':'application/json'}).status_code == 200
