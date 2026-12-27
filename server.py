@@ -29,8 +29,22 @@ app.secret_key = os.getenv("SECRET_KEY") or secrets.token_hex(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                   SESSION_COOKIE_SECURE=os.getenv("PUBLIC_DEMO") == "1")
 
+def _cookie_demo():
+    return os.getenv("PUBLIC_DEMO") == "1" and os.getenv("DEMO_COOKIE_STORE") == "1"
+
+
 def _conn_get():
     if "db" not in g:
+        if _cookie_demo():
+            conn = database.open_db(":memory:")
+            saved = session.get("demo_data", {})
+            conn.executemany("INSERT INTO portfolios(id,name,created) VALUES (?,?,?)",
+                             saved.get("portfolios", []))
+            conn.executemany("INSERT INTO holdings(id,portfolio_id,symbol,shares,cost_basis,added_at) VALUES (?,?,?,?,?,?)",
+                             saved.get("holdings", []))
+            conn.commit()
+            g.db = conn
+            return conn
         if os.getenv("PUBLIC_DEMO") == "1":
             if not session.get("portfolio_session"):
                 session["portfolio_session"] = secrets.token_hex(24)
@@ -60,6 +74,19 @@ def validate_api_request():
 
 @app.after_request
 def security_headers(response):
+    if _cookie_demo() and "db" in g and request.method in ("POST", "PUT", "DELETE") and response.status_code < 400:
+        conn = g.db
+        saved = {
+            "portfolios": [list(row) for row in conn.execute("SELECT id,name,created FROM portfolios")],
+            "holdings": [list(row) for row in conn.execute("SELECT id,portfolio_id,symbol,shares,cost_basis,added_at FROM holdings")],
+        }
+        proposed = dict(session, demo_data=saved)
+        serializer = app.session_interface.get_signing_serializer(app)
+        if len(saved["portfolios"]) > 5 or len(saved["holdings"]) > 20 or len(serializer.dumps(proposed)) > 3000:
+            response = jsonify(error="Demo storage limit reached (5 portfolios, 20 holdings; export or remove entries).")
+            response.status_code = 413
+        else:
+            session["demo_data"] = saved
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     if request.path.startswith("/api/"):
