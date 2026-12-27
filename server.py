@@ -5,6 +5,8 @@ Run:  python server.py   then open http://127.0.0.1:5000
 """
 
 import traceback
+import math
+import os
 import warnings
 
 from flask import Flask, jsonify, request, render_template, Response
@@ -18,8 +20,9 @@ warnings.filterwarnings("ignore")
 
 app = Flask(__name__)
 app.config["JSON_SORT_KEYS"] = False
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 
-_conn = database.init_db("wealthvision.db")
+_conn = database.init_db(os.getenv("DATABASE_PATH", "wealthvision.db"))
 
 
 def _conn_get():
@@ -175,9 +178,9 @@ def add_holding(portfolio_id):
 
     if not symbol:
         return _err("Symbol is required.")
-    if shares <= 0:
+    if not math.isfinite(shares) or shares <= 0:
         return _err("Shares must be greater than zero.")
-    if cost <= 0:
+    if not math.isfinite(cost) or cost <= 0:
         return _err("Purchase price must be greater than zero.")
 
     # Validate ticker — FIX: pass code directly to _err, NOT as tuple outside
@@ -203,9 +206,9 @@ def update_holding(holding_id):
         cost   = float(data.get("cost_basis", 0))
     except (ValueError, TypeError):
         return _err("shares and cost_basis must be numbers.")
-    if shares <= 0:
+    if not math.isfinite(shares) or shares <= 0:
         return _err("Shares must be greater than zero.")
-    if cost <= 0:
+    if not math.isfinite(cost) or cost <= 0:
         return _err("Purchase price must be greater than zero.")
     try:
         database.update_holding(_conn_get(), holding_id, shares, cost)
@@ -236,7 +239,7 @@ def portfolio_summary(portfolio_id):
         return jsonify(result)
     except Exception as e:
         app.logger.error(traceback.format_exc())
-        return _err(f"Failed to compute summary: {e}", 500)
+        return _err("Failed to compute summary", 500)
 
 
 @app.route("/api/portfolios/<int:portfolio_id>/risk", methods=["GET"])
@@ -292,7 +295,7 @@ def portfolio_risk(portfolio_id):
         })
     except Exception as e:
         app.logger.error(traceback.format_exc())
-        return _err(str(e), 500)
+        return _err("Internal server error", 500)
 
 
 # ══════════════════════════════════════════════════════════
@@ -323,7 +326,7 @@ def import_csv(portfolio_id):
         n = database.import_csv(_conn_get(), portfolio_id, csv_text)
         return jsonify({"imported": n})
     except Exception as e:
-        return _err(f"Import failed: {e}", 500)
+        return _err("Import failed", 500)
 
 
 @app.route("/api/portfolios/<int:portfolio_id>/export", methods=["GET"])
@@ -348,7 +351,7 @@ def load_demo(portfolio_id):
             database.add_holding(_conn_get(), portfolio_id, symbol, shares, cost)
         return jsonify({"ok": True, "count": len(database.DEMO_HOLDINGS)})
     except Exception as e:
-        return _err(str(e), 500)
+        return _err("Internal server error", 500)
 
 
 # ══════════════════════════════════════════════════════════
@@ -438,4 +441,4 @@ def ask(portfolio_id):
 
 if __name__ == "__main__":
     print("\n  WealthVision Pro  ->  http://127.0.0.1:5000\n")
-    app.run(debug=True, port=5000, use_reloader=False)
+    app.run(host='0.0.0.0', debug=False, port=int(os.getenv('PORT', '5000')), use_reloader=False)
