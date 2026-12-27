@@ -9,3 +9,5 @@ venv/
 .venv/
 .agents/
 test_output.txt
+
+session_dbs/

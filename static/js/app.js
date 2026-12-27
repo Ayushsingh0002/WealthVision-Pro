@@ -1,3 +1,4 @@
+const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 /* ============================================================
    WealthVision Pro — Frontend Application
    ============================================================ */
@@ -373,8 +374,8 @@ function renderHoldingsTable(d){
             ${h.symbol.replace(/\.(NS|BO)$/,"").slice(0,4)}
           </div>
           <div>
-            <div class="symbol-name">${h.symbol}</div>
-            <div class="symbol-sector">${h.sector}</div>
+            <div class="symbol-name">${escapeHtml(h.symbol)}</div>
+            <div class="symbol-sector">${escapeHtml(h.sector)}</div>
           </div>
         </div>
       </td>
@@ -403,7 +404,7 @@ function renderHoldingsTable(d){
     etr.innerHTML=`
       <td colspan="9">
         <div class="edit-form">
-          <strong style="color:var(--text-primary);min-width:90px">${h.symbol}</strong>
+          <strong style="color:var(--text-primary);min-width:90px">${escapeHtml(h.symbol)}</strong>
           <input type="number" class="form-input edit-shares" value="${h.shares}" placeholder="Shares" step="any" min="0.001" style="width:110px"/>
           <input type="number" class="form-input edit-cost" value="${h.cost_basis}" placeholder="Cost basis" step="any" min="0.01" style="width:130px"/>
           <button class="btn btn-primary btn-sm btn-save-edit" data-id="${h.id}">Save</button>
@@ -416,7 +417,7 @@ function renderHoldingsTable(d){
     dtr.className="confirm-row"; dtr.id=`delRow-${h.id}`;
     dtr.innerHTML=`
       <td colspan="9">
-        Remove <strong>${h.symbol}</strong>?
+        Remove <strong>${escapeHtml(h.symbol)}</strong>?
         <button class="btn btn-danger btn-sm btn-confirm-del" data-id="${h.id}" style="margin-left:10px">Yes, remove</button>
         <button class="btn btn-secondary btn-sm btn-cancel-del" data-id="${h.id}" style="margin-left:4px">Cancel</button>
       </td>`;
@@ -548,7 +549,7 @@ function renderSectorBars(sectors, total){
     const c=SECTOR_COLORS[n]||"#64748b";
     return `<div class="sector-row">
       <div class="sector-header">
-        <div class="sector-name"><div class="sector-dot" style="background:${c}"></div>${n}</div>
+        <div class="sector-name"><div class="sector-dot" style="background:${c}"></div>${escapeHtml(n)}</div>
         <div class="sector-pct">${pct}%</div>
       </div>
       <div class="sector-bar-track">
@@ -562,10 +563,10 @@ function renderInsights(insights){
   const box=el("insightList");
   if (!insights?.length){box.innerHTML="";return;}
   box.innerHTML=insights.map(i=>`
-    <div class="insight-card ${i.type}">
-      <div class="insight-icon">${i.icon}</div>
-      <div><div class="insight-title">${i.title}</div>
-           <div class="insight-desc">${i.desc}</div></div>
+    <div class="insight-card ${escapeHtml(i.type)}">
+      <div class="insight-icon">${escapeHtml(i.icon)}</div>
+      <div><div class="insight-title">${escapeHtml(i.title)}</div>
+           <div class="insight-desc">${escapeHtml(i.desc)}</div></div>
     </div>`).join("");
 }
 
@@ -674,7 +675,7 @@ function buildScenarioSliders(){
   box.innerHTML=State.summary.holdings.map(h=>{
     const short=h.symbol.replace(/\.(NS|BO)$/,"");
     return `<div class="slider-row">
-      <div class="slider-symbol">${short}
+      <div class="slider-symbol">${escapeHtml(short)}
         <div style="font-size:10px;color:var(--text-muted)">${fmt(h.price,2)}</div>
       </div>
       <input type="range" min="-50" max="100" value="0" step="1"
@@ -710,7 +711,7 @@ el("btnRunScenario").addEventListener("click", async()=>{
     ipe.className=`kpi-value ${r.impact_pct>=0?"positive":"negative"}`;
     el("scenarioTbody").innerHTML=r.rows.map(row=>`
       <tr>
-        <td><strong>${row.symbol}</strong></td>
+        <td><strong>${escapeHtml(row.symbol)}</strong></td>
         <td><span class="badge ${row.change_pct>=0?"badge-green":"badge-red"}">${fmtP(row.change_pct,0)}</span></td>
         <td>${fmt(row.orig_price,2)}</td>
         <td style="font-weight:600">${fmt(row.sim_price,2)}</td>

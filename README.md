@@ -115,3 +115,6 @@ OPENAI_API_KEY=sk-...
 - VaR/CVaR require ≥ 30 days of portfolio history.
 - Correlation matrix requires ≥ 2 holdings with 30+ common trading days.
 - Not financial advice.
+
+## Public demo hosting
+Set PUBLIC_DEMO=1, SECRET_KEY to a strong stable private value, and SESSION_DB_DIR to a writable directory. Use HTTPS and a single persistent filesystem; SQLite does not provide durable storage on serverless instances. Data is browser-session scoped, not authenticated account storage. The public demo disables paid AI requests. Do not use actual sensitive holdings in a public demo.
