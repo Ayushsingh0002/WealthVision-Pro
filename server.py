@@ -8,6 +8,10 @@ import traceback
 import math
 import os
 import secrets
+import base64
+import hashlib
+import json
+from cryptography.fernet import Fernet, InvalidToken
 import re
 from pathlib import Path
 import warnings
@@ -30,14 +34,23 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                   SESSION_COOKIE_SECURE=os.getenv("PUBLIC_DEMO") == "1")
 
 def _cookie_demo():
-    return os.getenv("PUBLIC_DEMO") == "1" and os.getenv("DEMO_COOKIE_STORE") == "1"
+    return os.getenv("PUBLIC_DEMO") == "1" and os.getenv("DEMO_ENCRYPTED_STORE") == "1"
+
+
+def _demo_cipher():
+    key = hashlib.sha256(app.secret_key.encode("utf-8")).digest()
+    return Fernet(base64.urlsafe_b64encode(key))
 
 
 def _conn_get():
     if "db" not in g:
         if _cookie_demo():
             conn = database.open_db(":memory:")
-            saved = session.get("demo_data", {})
+            token = session.get("demo_data")
+            try:
+                saved = json.loads(_demo_cipher().decrypt(token.encode()).decode()) if token else {}
+            except (InvalidToken, ValueError, AttributeError):
+                saved = {}
             conn.executemany("INSERT INTO portfolios(id,name,created) VALUES (?,?,?)",
                              saved.get("portfolios", []))
             conn.executemany("INSERT INTO holdings(id,portfolio_id,symbol,shares,cost_basis,added_at) VALUES (?,?,?,?,?,?)",
@@ -80,13 +93,14 @@ def security_headers(response):
             "portfolios": [list(row) for row in conn.execute("SELECT id,name,created FROM portfolios")],
             "holdings": [list(row) for row in conn.execute("SELECT id,portfolio_id,symbol,shares,cost_basis,added_at FROM holdings")],
         }
-        proposed = dict(session, demo_data=saved)
+        encrypted = _demo_cipher().encrypt(json.dumps(saved, separators=(",", ":")).encode()).decode()
+        proposed = dict(session, demo_data=encrypted)
         serializer = app.session_interface.get_signing_serializer(app)
         if len(saved["portfolios"]) > 5 or len(saved["holdings"]) > 20 or len(serializer.dumps(proposed)) > 3000:
             response = jsonify(error="Demo storage limit reached (5 portfolios, 20 holdings; export or remove entries).")
             response.status_code = 413
         else:
-            session["demo_data"] = saved
+            session["demo_data"] = encrypted
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     if request.path.startswith("/api/"):

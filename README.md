@@ -119,4 +119,4 @@ OPENAI_API_KEY=sk-...
 ## Public demo hosting
 Set PUBLIC_DEMO=1, SECRET_KEY to a strong stable private value, and SESSION_DB_DIR to a writable directory. Use HTTPS and a single persistent filesystem; SQLite does not provide durable storage on serverless instances. Data is browser-session scoped, not authenticated account storage. The public demo disables paid AI requests. Do not use actual sensitive holdings in a public demo.
 
-For a limited serverless public demo, also set DEMO_COOKIE_STORE=1. It stores sample holdings in a signed browser cookie (not encrypted), limited to five portfolios and twenty holdings, subject to a cookie-size limit. Do not enter real financial information. Export CSV if you want to retain the data. Local mode continues to use SQLite.
+For a limited serverless public demo, also set DEMO_ENCRYPTED_STORE=1. It stores sample holdings in a authenticated encrypted browser cookie, limited to five portfolios and twenty holdings, subject to a cookie-size limit. Do not enter real financial information. Export CSV if you want to retain the data. Local mode continues to use SQLite.

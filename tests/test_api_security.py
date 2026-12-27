@@ -27,10 +27,14 @@ def test_nonfinite_csv(tmp_path):
     conn.close()
 
 def test_cookie_demo_persistence_and_limit(clients, monkeypatch):
-    monkeypatch.setenv("DEMO_COOKIE_STORE", "1")
+    monkeypatch.setenv("DEMO_ENCRYPTED_STORE", "1")
     a, b = clients
     for i in range(5):
         assert a.post('/api/portfolios', json={'name':f'Demo {i}'}).status_code == 201
     assert a.post('/api/portfolios', json={'name':'Too many'}).status_code == 413
     assert len(a.get('/api/portfolios').json) == 5
     assert b.get('/api/portfolios').json == []
+
+    with a.session_transaction() as sess:
+        assert isinstance(sess["demo_data"], str)
+        assert "Demo 0" not in sess["demo_data"]
