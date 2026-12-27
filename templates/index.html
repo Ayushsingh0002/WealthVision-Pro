@@ -48,7 +48,7 @@
     <div class="sidebar-bottom">
       <div class="ai-status">
         <div class="ai-dot" id="aiDot"></div>
-        <span id="aiStatusText">AI Assistant: checking…</span>
+        <span id="aiStatusText">AI Assistant: {{ "disabled (free demo)" if public_demo else "optional API key" }}</span>
       </div>
       <div class="data-freshness" id="dataFreshness"></div>
     </div>
@@ -86,7 +86,7 @@
         <button class="tab-btn active" data-tab="dashboard">📊 Dashboard</button>
         <button class="tab-btn" data-tab="risk">📉 Risk Analytics</button>
         <button class="tab-btn" data-tab="scenario">🔮 Scenario</button>
-        <button class="tab-btn" data-tab="ai">🤖 AI Assistant</button>
+        <button class="tab-btn" data-tab="ai" {% if public_demo %}disabled title="Disabled in free demo"{% endif %}>🤖 AI Assistant</button>
       </div>
 
       <!-- ─── TAB: DASHBOARD ─────────────────────────────────────── -->

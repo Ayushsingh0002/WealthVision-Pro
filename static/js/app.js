@@ -38,7 +38,7 @@ function toast(msg, type="info") {
 // ── API fetch — NEVER sets Content-Type for FormData ───────
 async function api(url, opts={}) {
   const isForm = opts.body instanceof FormData;
-  const headers = isForm ? {} : {"Content-Type":"application/json"};
+  const headers = isForm || opts.body == null ? {} : {"Content-Type":"application/json"};
   const res  = await fetch(url, {headers, ...opts});
   const ct   = res.headers.get("content-type") || "";
   const data = ct.includes("application/json") ? await res.json().catch(()=>({})) : {};
