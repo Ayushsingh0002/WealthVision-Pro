@@ -6,6 +6,8 @@ Uses stdlib sqlite3; no additional dependencies required.
 """
 
 import sqlite3
+import math
+import re
 import csv
 import io
 import warnings
@@ -39,6 +41,14 @@ CREATE TABLE IF NOT EXISTS holdings (
 def _now_utc() -> str:
     """Return current UTC time as ISO-8601 string."""
     return datetime.now(timezone.utc).isoformat()
+
+
+def open_db(db_path):
+    """Open a request-scoped connection with foreign keys enabled."""
+    conn = sqlite3.connect(db_path, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.executescript(_DDL)
+    return conn
 
 
 def init_db(db_path: str = "wealthvision.db") -> sqlite3.Connection:
@@ -169,11 +179,13 @@ def add_holding(
     Raises ValueError for invalid inputs.
     """
     symbol = symbol.strip().upper()
-    if not symbol:
-        raise ValueError("Symbol cannot be blank.")
-    if shares <= 0:
+    if not re.fullmatch(r"[A-Z0-9.^=\-]{1,25}", symbol):
+        raise ValueError("Invalid ticker symbol.")
+    if not get_portfolio(conn, portfolio_id):
+        raise ValueError("Portfolio does not exist.")
+    if not math.isfinite(shares) or shares <= 0:
         raise ValueError("Shares must be greater than zero.")
-    if cost_basis <= 0:
+    if not math.isfinite(cost_basis) or cost_basis <= 0:
         raise ValueError("Cost basis must be greater than zero.")
 
     existing = conn.execute(
@@ -212,9 +224,9 @@ def update_holding(
     Overwrite shares and cost_basis for an existing holding.
     Raises ValueError for invalid inputs or if holding_id does not exist.
     """
-    if shares <= 0:
+    if not math.isfinite(shares) or shares <= 0:
         raise ValueError("Shares must be greater than zero.")
-    if cost_basis <= 0:
+    if not math.isfinite(cost_basis) or cost_basis <= 0:
         raise ValueError("Cost basis must be greater than zero.")
     row = conn.execute(
         "SELECT id FROM holdings WHERE id = ?", (holding_id,)
@@ -306,7 +318,7 @@ def import_csv(conn: sqlite3.Connection, portfolio_id: int, csv_text: str) -> in
             shares     = float(shares_raw) if shares_raw else 0.0
             cost_basis = float(cost_raw)   if cost_raw   else 0.0
 
-            if shares <= 0 or cost_basis <= 0:
+            if not math.isfinite(shares) or not math.isfinite(cost_basis) or shares <= 0 or cost_basis <= 0:
                 warnings.warn(f"Skipping row — invalid shares/cost: {row}")
                 continue
 

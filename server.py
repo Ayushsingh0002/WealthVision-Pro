@@ -7,9 +7,12 @@ Run:  python server.py   then open http://127.0.0.1:5000
 import traceback
 import math
 import os
+import secrets
+import re
+from pathlib import Path
 import warnings
 
-from flask import Flask, jsonify, request, render_template, Response
+from flask import Flask, jsonify, request, render_template, Response, session, g
 
 import database
 import market_data
@@ -22,11 +25,50 @@ app = Flask(__name__)
 app.config["JSON_SORT_KEYS"] = False
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 
-_conn = database.init_db(os.getenv("DATABASE_PATH", "wealthvision.db"))
-
+app.secret_key = os.getenv("SECRET_KEY") or secrets.token_hex(32)
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                  SESSION_COOKIE_SECURE=os.getenv("PUBLIC_DEMO") == "1")
 
 def _conn_get():
-    return _conn
+    if "db" not in g:
+        if os.getenv("PUBLIC_DEMO") == "1":
+            if not session.get("portfolio_session"):
+                session["portfolio_session"] = secrets.token_hex(24)
+            folder = Path(os.getenv("SESSION_DB_DIR", "session_dbs"))
+            folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+            path = folder / (session["portfolio_session"] + ".db")
+        else:
+            path = os.getenv("DATABASE_PATH", "wealthvision.db")
+        g.db = database.open_db(str(path))
+    return g.db
+
+@app.teardown_appcontext
+def close_connection(exc):
+    conn = g.pop("db", None)
+    if conn is not None:
+        conn.close()
+
+@app.before_request
+def validate_api_request():
+    if request.method in ("POST", "PUT", "DELETE"):
+        if request.headers.get("Sec-Fetch-Site") == "cross-site":
+            return _err("Cross-site requests are not allowed.", 403)
+        if request.is_json and not isinstance(request.get_json(silent=True), dict):
+            return _err("JSON object required.")
+        if request.method in ("POST", "PUT") and not request.is_json and not request.path.endswith(("/import", "/demo")):
+            return _err("JSON object required.", 415)
+
+@app.after_request
+def security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    if request.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+@app.route("/health")
+def health():
+    return jsonify({"status": "ok"})
 
 
 # ── error helper: pass code HERE, not outside ──────────────
@@ -122,7 +164,7 @@ def _build_portfolio_payload(portfolio_id: int):
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", public_demo=os.getenv("PUBLIC_DEMO") == "1")
 
 
 # ══════════════════════════════════════════════════════════
@@ -138,8 +180,8 @@ def list_portfolios():
 def create_portfolio():
     data = request.get_json(force=True) or {}
     name = str(data.get("name", "")).strip()
-    if not name:
-        return _err("Portfolio name is required.")
+    if not name or len(name) > 80:
+        return _err("Portfolio name must contain 1–80 characters.")
     try:
         pid = database.create_portfolio(_conn_get(), name)
         return jsonify({"id": pid, "name": name}), 201
@@ -176,8 +218,8 @@ def add_holding(portfolio_id):
     except (ValueError, TypeError):
         return _err("shares and cost_basis must be numbers.")
 
-    if not symbol:
-        return _err("Symbol is required.")
+    if not re.fullmatch(r"[A-Z0-9.^=\-]{1,25}", symbol):
+        return _err("Invalid ticker symbol.")
     if not math.isfinite(shares) or shares <= 0:
         return _err("Shares must be greater than zero.")
     if not math.isfinite(cost) or cost <= 0:
@@ -306,7 +348,7 @@ def portfolio_risk(portfolio_id):
 def validate_ticker_route():
     data   = request.get_json(force=True) or {}
     symbol = str(data.get("symbol", "")).strip().upper()
-    valid  = market_data.validate_ticker(symbol) if symbol else False
+    valid  = market_data.validate_ticker(symbol) if re.fullmatch(r"[A-Z0-9.^=\-]{1,25}", symbol) else False
     return jsonify({"valid": valid, "symbol": symbol})
 
 
@@ -362,6 +404,14 @@ def load_demo(portfolio_id):
 def scenario(portfolio_id):
     data    = request.get_json(force=True) or {}
     changes = data.get("changes", {})
+    try:
+        if not isinstance(changes, dict):
+            raise ValueError
+        changes = {k: float(v) for k, v in changes.items()}
+        if any(not math.isfinite(v) or v < -100 or v > 1000 for v in changes.values()):
+            raise ValueError
+    except (TypeError, ValueError):
+        return _err("Invalid scenario changes.")
 
     raw = database.get_holdings(_conn_get(), portfolio_id)
     if not raw:
@@ -423,8 +473,10 @@ def scenario(portfolio_id):
 def ask(portfolio_id):
     data     = request.get_json(force=True) or {}
     question = str(data.get("question", "")).strip()
-    if not question:
-        return _err("question is required.")
+    if not question or len(question) > 2000:
+        return _err("Question must contain 1–2000 characters.")
+    if os.getenv("PUBLIC_DEMO") == "1":
+        return _err("AI assistant is disabled in this free public demo.", 403)
 
     result = _build_portfolio_payload(portfolio_id)
     if not result or not result.get("holdings"):
@@ -441,4 +493,4 @@ def ask(portfolio_id):
 
 if __name__ == "__main__":
     print("\n  WealthVision Pro  ->  http://127.0.0.1:5000\n")
-    app.run(host='0.0.0.0', debug=False, port=int(os.getenv('PORT', '5000')), use_reloader=False)
+    app.run(host=os.getenv("HOST", "127.0.0.1"), debug=False, port=int(os.getenv('PORT', '5000')), use_reloader=False)

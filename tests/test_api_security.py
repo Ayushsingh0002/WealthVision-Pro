@@ -1,0 +1,27 @@
+from server import app
+import database
+import pytest
+
+@pytest.fixture
+def clients(monkeypatch, tmp_path):
+    monkeypatch.setenv("PUBLIC_DEMO", "1")
+    monkeypatch.setenv("SESSION_DB_DIR", str(tmp_path))
+    return app.test_client(), app.test_client()
+
+def test_isolated_sessions(clients):
+    a, b = clients
+    assert a.post('/api/portfolios', json={'name':'Private'}).status_code == 201
+    assert len(a.get('/api/portfolios').json) == 1
+    assert b.get('/api/portfolios').json == []
+
+def test_bad_json_and_csrf(clients):
+    a, _ = clients
+    assert a.post('/api/portfolios', json=['bad']).status_code == 400
+    assert a.post('/api/portfolios', json={'name':'x'}, headers={'Sec-Fetch-Site':'cross-site'}).status_code == 403
+
+def test_nonfinite_csv(tmp_path):
+    conn = database.open_db(str(tmp_path / 'test.db'))
+    pid = database.create_portfolio(conn, 'test')
+    assert database.import_csv(conn,pid,'symbol,shares,cost_basis\nAAPL,inf,10\n') == 0
+    assert database.get_holdings(conn,pid) == []
+    conn.close()
